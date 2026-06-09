@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0F1729">
+<title>FairTix 게이트 스캐너</title>
+<style>
+  :root {
+    --navy: #0F1729; --navy2: #1A2540; --coral: #FF4757;
+    --gold: #FFA502; --green: #26C281; --white: #FFFFFF; --gray: #747D8C;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--navy); color: var(--white);
+    max-width: 460px; margin: 0 auto; min-height: 100vh;
+    display: flex; flex-direction: column;
+  }
+  .header {
+    padding: 18px 20px; border-bottom: 1px solid var(--navy2);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .header .logo { font-size: 18px; font-weight: 800; }
+  .header .logo span { color: var(--coral); }
+  .header .role { font-size: 11px; color: var(--gold); border: 1px solid var(--gold); padding: 2px 8px; border-radius: 20px; }
+
+  .scanner-area { padding: 20px; flex: 1; }
+  .title { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: var(--gray); margin-bottom: 20px; }
+
+  /* 카메라 뷰 */
+  #reader { width: 100%; border-radius: 16px; overflow: hidden; background: var(--navy2); min-height: 280px; }
+  #reader video { border-radius: 16px; }
+
+  .btn {
+    width: 100%; padding: 15px; border: none; border-radius: 12px;
+    font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 16px;
+    background: var(--coral); color: white;
+  }
+  .btn.ghost { background: transparent; border: 1px solid var(--gray); color: var(--gray); }
+
+  /* 수동 입력 (카메라 안 될 때 대비) */
+  .manual { margin-top: 20px; }
+  .manual label { display:block; font-size:12px; color: var(--gray); margin-bottom: 6px; }
+  .manual textarea {
+    width: 100%; min-height: 80px; padding: 12px; border-radius: 10px;
+    background: var(--navy2); border: 1px solid #2a3a5a; color: white;
+    font-family: monospace; font-size: 12px; resize: vertical;
+  }
+
+  /* 결과 풀스크린 오버레이 */
+  .result-overlay {
+    position: fixed; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    z-index: 999; padding: 40px; text-align: center;
+  }
+  .result-overlay.show { display: flex; animation: pop 0.3s ease; }
+  @keyframes pop { from { transform: scale(0.8); opacity: 0;} to {transform:scale(1); opacity:1;} }
+  .result-overlay.pass { background: var(--green); }
+  .result-overlay.fail { background: var(--coral); }
+  .result-icon { font-size: 100px; margin-bottom: 20px; }
+  .result-title { font-size: 32px; font-weight: 800; margin-bottom: 12px; }
+  .result-msg { font-size: 16px; opacity: 0.95; line-height: 1.5; }
+  .result-close {
+    margin-top: 30px; background: rgba(255,255,255,0.25); border: none; color: white;
+    padding: 14px 40px; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .scanning-hint { text-align:center; color: var(--gray); font-size: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">Fair<span>Tix</span></div>
+    <div class="role">GATE SCANNER</div>
+  </div>
+
+  <div class="scanner-area">
+    <div class="title">입장 게이트</div>
+    <div class="sub">관객의 QR 코드를 스캔하세요</div>
+
+    <div id="reader"></div>
+    <div class="scanning-hint" id="hint">카메라 시작 버튼을 누르세요</div>
+    <button class="btn" id="startBtn" onclick="startScanner()">📷 카메라 스캔 시작</button>
+
+    <!-- 수동 입력 (데모/카메라 불가 시) -->
+    <div class="manual">
+      <label>또는 QR 데이터 직접 붙여넣기 (데모용)</label>
+      <textarea id="manualInput" placeholder='{"tokenId":0,"userAddress":"0x...","timestamp":...,"signature":"0x..."}'></textarea>
+      <button class="btn ghost" onclick="verifyManual()">수동 검증</button>
+    </div>
+  </div>
+
+  <!-- 결과 오버레이 -->
+  <div id="resultOverlay" class="result-overlay">
+    <div class="result-icon" id="resultIcon"></div>
+    <div class="result-title" id="resultTitle"></div>
+    <div class="result-msg" id="resultMsg"></div>
+    <button class="result-close" onclick="closeResult()">다음 관객</button>
+  </div>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+  const BACKEND_URL = "http://127.0.0.1:3000";
+  let html5QrScanner = null;
+  let isProcessing = false;
+
+  // ====== 카메라 스캐너 시작 ======
+  function startScanner() {
+    const hint = document.getElementById('hint');
+    document.getElementById('startBtn').style.display = 'none';
+    hint.textContent = "QR 코드를 화면 중앙에 비추세요";
+
+    html5QrScanner = new Html5Qrcode("reader");
+    html5QrScanner.start(
+      { facingMode: "environment" }, // 후면 카메라
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      onScanSuccess,
+      () => {} // 스캔 실패는 조용히 무시 (계속 시도)
+    ).catch(err => {
+      hint.textContent = "카메라를 열 수 없습니다. 아래 수동 입력을 사용하세요.";
+      document.getElementById('startBtn').style.display = 'block';
+    });
+  }
+
+  // ====== QR 스캔 성공 시 ======
+  async function onScanSuccess(decodedText) {
+    if (isProcessing) return;
+    isProcessing = true;
+    try {
+      const qrData = JSON.parse(decodedText);
+      await verifyQR(qrData);
+    } catch (e) {
+      showResult(false, "잘못된 QR", "QR 형식을 읽을 수 없습니다.");
+    }
+    setTimeout(() => { isProcessing = false; }, 2000);
+  }
+
+  // ====== 수동 검증 (데모용) ======
+  async function verifyManual() {
+    const raw = document.getElementById('manualInput').value.trim();
+    if (!raw) { return; }
+    try {
+      const qrData = JSON.parse(raw);
+      await verifyQR(qrData);
+    } catch (e) {
+      showResult(false, "잘못된 데이터", "JSON 형식을 확인하세요.");
+    }
+  }
+
+  // ====== 백엔드 검증 요청 ======
+  async function verifyQR(qrData) {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/verify-qr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrData })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        showResult(true, "입장 통과", data.message || "정상 입장 처리되었습니다.");
+      } else {
+        showResult(false, "입장 거부", data.message || "검증에 실패했습니다.");
+      }
+    } catch (e) {
+      showResult(false, "서버 오류", "백엔드 서버에 연결할 수 없습니다.");
+    }
+  }
+
+  // ====== 결과 표시 ======
+  function showResult(pass, title, msg) {
+    const overlay = document.getElementById('resultOverlay');
+    document.getElementById('resultIcon').textContent = pass ? "✅" : "🚫";
+    document.getElementById('resultTitle').textContent = title;
+    document.getElementById('resultMsg').textContent = msg;
+    overlay.className = 'result-overlay show ' + (pass ? 'pass' : 'fail');
+
+    // 진동 피드백 (모바일)
+    if (navigator.vibrate) navigator.vibrate(pass ? 100 : [80, 50, 80]);
+  }
+
+  function closeResult() {
+    document.getElementById('resultOverlay').className = 'result-overlay';
+    document.getElementById('manualInput').value = '';
+  }
+  </script>
+</body>
+</html>

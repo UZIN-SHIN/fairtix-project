@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0F1729">
+<title>FairTix - 공정 티켓팅</title>
+<style>
+  :root {
+    --navy: #0F1729;
+    --navy2: #1A2540;
+    --coral: #FF4757;
+    --gold: #FFA502;
+    --green: #26C281;
+    --white: #FFFFFF;
+    --gray: #747D8C;
+    --light: #F1F2F6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--navy);
+    color: var(--white);
+    max-width: 460px;
+    margin: 0 auto;
+    min-height: 100vh;
+    padding-bottom: 80px;
+  }
+  /* 헤더 */
+  .app-header {
+    padding: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--navy2);
+    position: sticky; top: 0; background: var(--navy); z-index: 10;
+  }
+  .logo { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { color: var(--coral); }
+  .wallet-btn {
+    background: var(--coral); color: white; border: none;
+    padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .wallet-btn.connected { background: var(--navy2); color: var(--green); font-family: monospace; }
+
+  /* 본문 */
+  .content { padding: 20px; }
+  .page { display: none; }
+  .page.active { display: block; animation: fade 0.3s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px);} to {opacity:1; transform:none;} }
+
+  .page-title { font-size: 24px; font-weight: 800; margin-bottom: 6px; }
+  .page-sub { font-size: 13px; color: var(--gray); margin-bottom: 20px; }
+
+  /* 카드 */
+  .card {
+    background: var(--navy2); border-radius: 16px; padding: 18px; margin-bottom: 14px;
+  }
+  .ticket-card {
+    background: linear-gradient(135deg, var(--navy2), #243150);
+    border-radius: 16px; padding: 18px; margin-bottom: 14px;
+    border-left: 4px solid var(--coral); position: relative; overflow: hidden;
+  }
+  .ticket-card.used { border-left-color: var(--gray); filter: grayscale(90%); opacity: 0.7; }
+  .ticket-card.for-sale { border-left-color: var(--gold); }
+  .ticket-id { font-size: 12px; color: var(--gray); font-family: monospace; }
+  .ticket-name { font-size: 18px; font-weight: 700; margin: 4px 0; }
+  .ticket-price { font-size: 22px; font-weight: 800; color: var(--coral); }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: 11px; font-weight: 700; margin-top: 8px;
+  }
+  .badge.sale { background: rgba(255,165,2,0.2); color: var(--gold); }
+  .badge.used { background: rgba(116,125,140,0.3); color: var(--gray); }
+  .badge.owned { background: rgba(38,194,129,0.2); color: var(--green); }
+
+  /* 입력 */
+  label { display:block; font-size:13px; color: var(--gray); margin-bottom:6px; margin-top: 12px; }
+  input {
+    width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--navy2);
+    background: var(--navy); color: white; font-size: 15px; font-family: inherit;
+  }
+  input:focus { outline: none; border-color: var(--coral); }
+
+  /* 버튼 */
+  .btn {
+    width: 100%; padding: 14px; border: none; border-radius: 12px;
+    font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 14px;
+    background: var(--coral); color: white; transition: transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn.gold { background: var(--gold); color: var(--navy); }
+  .btn.green { background: var(--green); }
+  .btn.ghost { background: transparent; border: 1px solid var(--gray); color: var(--gray); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* QR */
+  .qr-box {
+    background: white; border-radius: 16px; padding: 24px; text-align: center; margin-top: 16px;
+  }
+  .qr-box img { width: 200px; height: 200px; }
+  .qr-timer { color: var(--coral); font-weight: 700; margin-top: 12px; font-size: 14px; }
+
+  /* QR 캔버스를 감싸는 컨테이너 (도장 오버레이 기준점) */
+  .qr-canvas-wrap { position: relative; display: inline-block; line-height: 0; }
+  /* 입장 완료 시 QR 흑백 + 흐림 */
+  .qr-canvas-wrap.used canvas {
+    filter: grayscale(100%) contrast(0.7) brightness(1.1) blur(0.5px);
+    opacity: 0.55;
+    transition: filter 0.6s ease, opacity 0.6s ease;
+  }
+  /* "사용됨" 도장 */
+  .used-stamp {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) rotate(-18deg) scale(2.4);
+    border: 4px solid var(--coral);
+    color: var(--coral);
+    font-weight: 900; font-size: 22px; letter-spacing: 2px;
+    padding: 6px 14px; border-radius: 8px;
+    background: rgba(255,255,255,0.15);
+    text-transform: uppercase;
+    opacity: 0; pointer-events: none;
+    box-shadow: 0 0 0 2px rgba(255,71,87,0.25);
+  }
+  /* 도장이 '쾅' 찍히는 애니메이션 */
+  .used-stamp.show { animation: stampIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
+  @keyframes stampIn {
+    0%   { opacity: 0; transform: translate(-50%, -50%) rotate(-18deg) scale(2.4); }
+    60%  { opacity: 1; transform: translate(-50%, -50%) rotate(-18deg) scale(0.85); }
+    100% { opacity: 1; transform: translate(-50%, -50%) rotate(-18deg) scale(1); }
+  }
+  .qr-used-msg { color: var(--coral); font-weight: 800; margin-top: 12px; font-size: 15px; }
+  .qr-used-date { color: var(--gray); font-size: 12px; margin-top: 4px; }
+
+  /* 하단 탭바 */
+  .tabbar {
+    position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 460px; background: var(--navy2);
+    display: flex; border-top: 1px solid #2a3a5a;
+  }
+  .tab {
+    flex: 1; padding: 12px 0; text-align: center; color: var(--gray);
+    font-size: 11px; cursor: pointer; border: none; background: none;
+  }
+  .tab.active { color: var(--coral); }
+  .tab .icon { font-size: 20px; display: block; margin-bottom: 2px; }
+
+  /* 토스트 */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+    background: var(--navy2); color: white; padding: 14px 20px; border-radius: 12px;
+    font-size: 14px; max-width: 90%; text-align: center; z-index: 100;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none;
+    border: 1px solid #2a3a5a;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { border-color: var(--coral); }
+  .toast.success { border-color: var(--green); }
+  .empty { text-align: center; color: var(--gray); padding: 40px 0; font-size: 14px; }
+  .status-line { font-size: 12px; color: var(--gray); margin-top: 10px; word-break: break-all; }
+</style>
+</head>
+<body>
+  <div class="app-header">
+    <div class="logo">Fair<span>Tix</span></div>
+    <button id="walletBtn" class="wallet-btn" onclick="connectWallet()">지갑 연결</button>
+  </div>
+
+  <div class="content">
+    <!-- 예매 페이지 -->
+    <div id="page-buy" class="page active">
+      <div class="page-title">티켓 예매</div>
+      <div class="page-sub">정가로 NFT 티켓을 발행합니다</div>
+      <div class="ticket-card">
+        <div class="ticket-id">CONCERT #1</div>
+        <div class="ticket-name">뉴진스 2026 콘서트</div>
+        <div class="ticket-price">0.11 ETH</div>
+        <div class="status-line">남은 수량: <span id="remaining">-</span> / <span id="maxSupply">-</span></div>
+      </div>
+      <button class="btn" onclick="mintTicket()">정가로 예매하기</button>
+    </div>
+
+    <!-- 내 티켓 페이지 -->
+    <div id="page-mine" class="page">
+      <div class="page-title">내 티켓</div>
+      <div class="page-sub">보유 중인 티켓을 양도하거나 입장 QR을 생성합니다</div>
+      <div id="myTickets"><div class="empty">지갑을 연결하면 티켓이 표시됩니다.</div></div>
+    </div>
+
+    <!-- 양도 마켓 페이지 -->
+    <div id="page-market" class="page">
+      <div class="page-title">양도 마켓</div>
+      <div class="page-sub">정가 +10% 이내의 매물만 등록됩니다</div>
+      <div id="marketList"><div class="empty">등록된 양도 매물이 없습니다.</div></div>
+    </div>
+
+    <!-- QR 입장 페이지 -->
+    <div id="page-qr" class="page">
+      <div class="page-title">입장 QR</div>
+      <div class="page-sub">5분마다 자동 갱신되는 보안 QR</div>
+      <div class="card" style="text-align:center; color:var(--gray); font-size:13px;">
+        "내 티켓" 탭에서 입장할 티켓의<br><b style="color:var(--white)">📲 입장 QR 생성</b> 버튼을 누르세요.
+      </div>
+      <div id="qrResult"></div>
+    </div>
+  </div>
+
+  <!-- 하단 탭바 -->
+  <nav class="tabbar">
+    <button class="tab active" data-page="buy" onclick="switchTab('buy')"><span class="icon">🎫</span>예매</button>
+    <button class="tab" data-page="mine" onclick="switchTab('mine')"><span class="icon">👤</span>내 티켓</button>
+    <button class="tab" data-page="market" onclick="switchTab('market')"><span class="icon">🔄</span>양도마켓</button>
+    <button class="tab" data-page="qr" onclick="switchTab('qr')"><span class="icon">📲</span>입장</button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- web3.js + QR 라이브러리 -->
+  <script src="web3.min.js"></script>
+  <script src="qrcode.min.js"></script>
+  <script>
+  // ====== 설정 (배포 후 채워야 함) ======
+  const CONTRACT_ADDRESS = "0x5ecC8732017efB2f7Fa594953A1c24D753EC76F7";
+  const BACKEND_URL = "http://172.30.20.71:3000";
+  const ORIGINAL_PRICE = "0.11"; // ETH
+
+  // 프론트가 사용하는 컨트랙트 ABI (필요한 함수/이벤트만)
+  const ABI = [
+    "function mintTicket(address to) payable",
+    "function listForSale(uint256 tokenId, uint128 salePrice)",
+    "function cancelResale(uint256 tokenId)",
+    "function buyResaleTicket(uint256 tokenId) payable",
+    "function ownerOf(uint256 tokenId) view returns (address)",
+    "function tickets(uint256) view returns (uint128 price, bool isUsed, bool isForSale)",
+    "function totalMinted() view returns (uint256)",
+    "function remainingSupply() view returns (uint256)",
+    "function MAX_SUPPLY() view returns (uint256)",
+    "function MAX_RESALE_PRICE() view returns (uint256)"
+  ];
+
+  let web3, account, contract;
+
+  // ====== 지갑 연결 ======
+  async function connectWallet() {
+    if (typeof window.ethereum === 'undefined') {
+      toast("MetaMask가 필요합니다. 설치 후 다시 시도하세요.", "error");
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      account = accounts[0];
+      web3 = new Web3(window.ethereum);
+      contract = new web3.eth.Contract(parseABI(ABI), CONTRACT_ADDRESS);
+
+      const btn = document.getElementById('walletBtn');
+      btn.textContent = account.substring(0, 6) + "..." + account.substring(38);
+      btn.classList.add('connected');
+
+      toast("지갑 연결됨", "success");
+      refreshAll();
+    } catch (e) {
+      toast("지갑 연결 실패: " + e.message, "error");
+    }
+  }
+
+  // web3.js는 JSON ABI를 받으므로 human-readable을 변환
+  function parseABI(arr) {
+    // 간단 변환기: "function name(type arg) ..." -> JSON
+    return arr.map(sig => {
+      const isView = sig.includes("view");
+      const isPayable = sig.includes("payable");
+      const fnMatch = sig.match(/function (\w+)\(([^)]*)\)(?:.*returns \(([^)]*)\))?/);
+      if (!fnMatch) return null;
+      const [, name, inputsRaw, outputsRaw] = fnMatch;
+      const parseParams = (raw) => raw.trim() === "" ? [] : raw.split(",").map((p, i) => {
+        const parts = p.trim().split(/\s+/);
+        return { type: parts[0], name: parts[1] || ("arg" + i) };
+      });
+      return {
+        type: "function", name,
+        inputs: parseParams(inputsRaw),
+        outputs: parseParams(outputsRaw || ""),
+        stateMutability: isPayable ? "payable" : (isView ? "view" : "nonpayable")
+      };
+    }).filter(Boolean);
+  }
+
+  // ====== 예매 ======
+  async function mintTicket() {
+    if (!ensureWallet()) return;
+    try {
+      toast("예매 처리 중... MetaMask를 확인하세요");
+      await contract.methods.mintTicket(account).send({
+        from: account,
+        value: web3.utils.toWei(ORIGINAL_PRICE, 'ether')
+      });
+      toast("예매 완료! 티켓이 발행되었습니다.", "success");
+      refreshAll();
+    } catch (e) {
+      toast("예매 실패: " + cleanErr(e), "error");
+    }
+  }
+
+  // ====== 내 티켓 조회 ======
+  async function loadMyTickets() {
+    if (!contract || !account) return;
+    const box = document.getElementById('myTickets');
+    try {
+      const total = await contract.methods.totalMinted().call();
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        let owner;
+        try { owner = await contract.methods.ownerOf(i).call(); } catch { continue; }
+        if (owner.toLowerCase() !== account.toLowerCase()) continue;
+
+        const t = await contract.methods.tickets(i).call();
+        const priceEth = web3.utils.fromWei(t.price, 'ether');
+        const cls = t.isUsed ? "used" : (t.isForSale ? "for-sale" : "");
+        const badge = t.isUsed
+          ? '<span class="badge used">입장 완료 (굿즈)</span>'
+          : (t.isForSale ? '<span class="badge sale">양도 등록됨</span>' : '<span class="badge owned">보유 중</span>');
+
+        html += `
+          <div class="ticket-card ${cls}">
+            <div class="ticket-id">TICKET #${i}</div>
+            <div class="ticket-name">뉴진스 2026 콘서트</div>
+            <div class="ticket-price">${priceEth} ETH</div>
+            ${badge}
+            ${!t.isUsed ? renderTicketActions(i, t.isForSale) : ''}
+          </div>`;
+      }
+      box.innerHTML = html || '<div class="empty">보유한 티켓이 없습니다.</div>';
+    } catch (e) {
+      box.innerHTML = '<div class="empty">티켓 조회 실패: ' + cleanErr(e) + '</div>';
+    }
+  }
+
+  function renderTicketActions(id, isForSale) {
+    if (isForSale) {
+      return `<button class="btn ghost" onclick="cancelResale(${id})">양도 취소</button>`;
+    }
+    // 양도는 정가 +10%로 자동 고정, QR 생성 버튼도 같이 제공
+    return `
+      <div style="font-size:12px; color:var(--gray); margin-top:10px;">양도가는 정가 +10%(0.121 ETH)로 자동 고정됩니다.</div>
+      <button class="btn gold" onclick="listForSale(${id})">정가 +10%로 양도 등록</button>
+      <button class="btn green" onclick="generateQRFor(${id})">📲 입장 QR 생성</button>`;
+  }
+
+  // ====== 양도 등록 (정가 +10% 자동 고정) ======
+  async function listForSale(id) {
+    if (!ensureWallet()) return;
+    try {
+      // 컨트랙트의 MAX_RESALE_PRICE(정가+10%)를 그대로 사용 → 입력 불필요
+      const maxPrice = await contract.methods.MAX_RESALE_PRICE().call();
+      toast("양도 등록 중... MetaMask를 확인하세요");
+      await contract.methods.listForSale(id, maxPrice).send({ from: account });
+      toast("양도 등록 완료! (정가 +10%)", "success");
+      refreshAll();
+    } catch (e) {
+      toast("등록 실패: " + cleanErr(e), "error");
+    }
+  }
+
+  // ====== 양도 취소 ======
+  async function cancelResale(id) {
+    if (!ensureWallet()) return;
+    try {
+      toast("양도 취소 중...");
+      await contract.methods.cancelResale(id).send({ from: account });
+      toast("양도 취소됨", "success");
+      refreshAll();
+    } catch (e) {
+      toast("취소 실패: " + cleanErr(e), "error");
+    }
+  }
+
+  // ====== 양도 마켓 조회 ======
+  async function loadMarket() {
+    if (!contract) return;
+    const box = document.getElementById('marketList');
+    try {
+      const total = await contract.methods.totalMinted().call();
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        const t = await contract.methods.tickets(i).call();
+        if (!t.isForSale || t.isUsed) continue;
+        let owner;
+        try { owner = await contract.methods.ownerOf(i).call(); } catch { continue; }
+        const priceEth = web3.utils.fromWei(t.price, 'ether');
+        const isMine = account && owner.toLowerCase() === account.toLowerCase();
+
+        html += `
+          <div class="ticket-card for-sale">
+            <div class="ticket-id">TICKET #${i}</div>
+            <div class="ticket-name">뉴진스 2026 콘서트</div>
+            <div class="ticket-price">${priceEth} ETH</div>
+            <span class="badge sale">양도 매물</span>
+            ${isMine
+              ? '<div class="status-line">내가 등록한 매물입니다</div>'
+              : `<button class="btn" onclick="buyResale(${i}, '${t.price}')">이 가격에 구매</button>`}
+          </div>`;
+      }
+      box.innerHTML = html || '<div class="empty">등록된 양도 매물이 없습니다.</div>';
+    } catch (e) {
+      box.innerHTML = '<div class="empty">마켓 조회 실패: ' + cleanErr(e) + '</div>';
+    }
+  }
+
+  // ====== 양도 구매 ======
+  async function buyResale(id, priceWei) {
+    if (!ensureWallet()) return;
+    try {
+      toast("구매 처리 중... MetaMask를 확인하세요");
+      await contract.methods.buyResaleTicket(id).send({ from: account, value: priceWei });
+      toast("양도 구매 완료! 차익은 주최측에 자동 분배되었습니다.", "success");
+      refreshAll();
+    } catch (e) {
+      toast("구매 실패: " + cleanErr(e), "error");
+    }
+  }
+
+  // ====== QR 생성 (내 티켓에서 번호를 직접 받아 호출) ======
+  let qrTimer = null;
+  let usedPoll = null;
+  async function generateQRFor(tokenId) {
+    if (!ensureWallet()) return;
+    if (usedPoll) { clearInterval(usedPoll); usedPoll = null; }  // 이전 폴링 정리
+    // 입장 탭으로 자동 이동
+    switchTab('qr');
+    const resultBox = document.getElementById('qrResult');
+    resultBox.innerHTML = '<div class="card" style="text-align:center; color:var(--gray);">QR 생성 중...</div>';
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/generate-qr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokenId: parseInt(tokenId), userAddress: account })
+      });
+      const data = await res.json();
+      if (!data.success) { toast(data.error || "QR 생성 실패", "error"); resultBox.innerHTML = ''; return; }
+
+      const qrPayload = JSON.stringify(data.qrData);
+      const canvas = document.createElement('canvas');
+      await QRCode.toCanvas(canvas, qrPayload, { width: 200, margin: 1 });
+
+      resultBox.innerHTML = `
+        <div class="qr-box">
+          <div style="color:var(--navy); font-weight:700; margin-bottom:8px;">TICKET #${tokenId}</div>
+          <div class="qr-canvas-wrap" id="qrWrap">
+            ${canvas.outerHTML.replace('<canvas', '<canvas style="width:200px;height:200px"')}
+            <div class="used-stamp" id="usedStamp">사용됨</div>
+          </div>
+          <div class="qr-timer" id="qrTimer">유효시간 5:00</div>
+        </div>`;
+      const newCanvas = resultBox.querySelector('canvas');
+      await QRCode.toCanvas(newCanvas, qrPayload, { width: 200, margin: 1 });
+
+      startQrTimer(300);
+      startUsedPolling(parseInt(tokenId));   // 입장(isUsed) 감지 폴링 시작
+      toast("QR 생성 완료. 게이트에 제시하세요.", "success");
+    } catch (e) {
+      resultBox.innerHTML = '';
+      toast("QR 서버 연결 실패. 백엔드가 켜져있나요?", "error");
+    }
+  }
+
+  function startQrTimer(seconds) {
+    if (qrTimer) clearInterval(qrTimer);
+    let remain = seconds;
+    qrTimer = setInterval(() => {
+      remain--;
+      const el = document.getElementById('qrTimer');
+      if (!el) { clearInterval(qrTimer); return; }
+      if (remain <= 0) {
+        clearInterval(qrTimer);
+        el.textContent = "만료됨 - 다시 생성하세요";
+        el.style.color = "var(--gray)";
+        return;
+      }
+      const m = Math.floor(remain / 60), s = remain % 60;
+      el.textContent = `유효시간 ${m}:${s.toString().padStart(2,'0')}`;
+    }, 1000);
+  }
+
+  // ====== 입장(isUsed) 감지 폴링 → '사용됨' 도장 ======
+  function startUsedPolling(tokenId) {
+    if (usedPoll) clearInterval(usedPoll);
+    usedPoll = setInterval(async () => {
+      try {
+        const t = await contract.methods.tickets(tokenId).call();
+        if (t.isUsed) {
+          clearInterval(usedPoll); usedPoll = null;
+          markQrAsUsed();
+        }
+      } catch (e) { /* 일시적 조회 실패는 무시하고 다음 주기에 재시도 */ }
+    }, 3000); // 3초마다 확인
+  }
+
+  function markQrAsUsed() {
+    // 타이머 정지
+    if (qrTimer) { clearInterval(qrTimer); qrTimer = null; }
+
+    // QR 흑백 처리
+    const wrap = document.getElementById('qrWrap');
+    if (wrap) wrap.classList.add('used');
+
+    // 도장 '쾅'
+    const stamp = document.getElementById('usedStamp');
+    if (stamp) stamp.classList.add('show');
+
+    // 타이머 자리를 입장 완료 메시지로 교체
+    const timerEl = document.getElementById('qrTimer');
+    if (timerEl) {
+      const today = new Date().toISOString().split('T')[0];
+      timerEl.outerHTML = `
+        <div class="qr-used-msg">✓ 입장 완료</div>
+        <div class="qr-used-date">${today} · 참석 증명 디지털 굿즈로 변환됨</div>`;
+    }
+    toast("입장이 확인되었습니다. 즐거운 관람 되세요!", "success");
+  }
+
+  // ====== 콘서트 정보 ======
+  async function loadConcertInfo() {
+    if (!contract) return;
+    try {
+      const remaining = await contract.methods.remainingSupply().call();
+      const max = await contract.methods.MAX_SUPPLY().call();
+      document.getElementById('remaining').textContent = remaining;
+      document.getElementById('maxSupply').textContent = max;
+    } catch (e) { /* 조용히 무시 */ }
+  }
+
+  // ====== 유틸 ======
+  function ensureWallet() {
+    if (!account) { toast("먼저 지갑을 연결하세요", "error"); return false; }
+    return true;
+  }
+  function cleanErr(e) {
+    const msg = e.message || String(e);
+    if (msg.includes("ExceedsMaxPrice")) return "정가의 110%를 초과할 수 없습니다";
+    if (msg.includes("TicketAlreadyUsed")) return "이미 사용된 티켓입니다";
+    if (msg.includes("NotOwner")) return "소유자가 아닙니다";
+    if (msg.includes("NotForSale")) return "판매 중인 티켓이 아닙니다";
+    if (msg.includes("IncorrectPayment")) return "지불 금액이 정확하지 않습니다";
+    if (msg.includes("SoldOut")) return "매진되었습니다";
+    if (msg.includes("User denied")) return "사용자가 거래를 취소했습니다";
+    return msg.substring(0, 80);
+  }
+  function refreshAll() {
+    loadConcertInfo();
+    loadMyTickets();
+    loadMarket();
+  }
+  function switchTab(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('page-' + page).classList.add('active');
+    document.querySelector(`.tab[data-page="${page}"]`).classList.add('active');
+    if (page === 'mine') loadMyTickets();
+    if (page === 'market') loadMarket();
+  }
+  function toast(msg, type) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast show ' + (type || '');
+    setTimeout(() => el.classList.remove('show'), 3000);
+  }
+  </script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "name": "fairtix",
+  "version": "1.0.0",
+  "description": "> **\"팬은 보호하고, 암표상은 차단한다.\"** > 양도 자유와 암표 차단의 균형점을 스마트 컨트랙트로 강제하는 NFT 티켓팅 시스템",
+  "main": "hardhat.config.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-chai-matchers": "^1.0.6",
+    "@nomiclabs/hardhat-ethers": "^2.2.3",
+    "@nomiclabs/hardhat-waffle": "^2.0.6",
+    "chai": "^4.5.0",
+    "ethereum-waffle": "^3.4.4",
+    "ethers": "^5.8.0",
+    "hardhat": "^2.19.0",
+    "hardhat-gas-reporter": "^2.3.0"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^4.9.6",
+    "axios": "^1.17.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1"
+  }
+}
